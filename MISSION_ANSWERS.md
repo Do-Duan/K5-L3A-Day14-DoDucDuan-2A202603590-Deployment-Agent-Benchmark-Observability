@@ -651,11 +651,84 @@ Mất một instance giữa chừng: **8/8 request vẫn 200** và history đủ
 
 ### Output `check_production_ready.py`
 
-> ⏳ **Chưa có bản `PASS 12/12` chính thức.** Script phải chạy trong WSL2 (Python Linux) thì mới gửi được SIGTERM cho bài test graceful shutdown ở runtime. Máy hiện chưa có distro Ubuntu. Sau khi cài (`wsl --install -d Ubuntu`) sẽ chạy lại `python check_production_ready.py` trong WSL và dán đè output đầy đủ vào đây.
-
-**Lần chạy đầy đủ trên Windows (có Docker):** 42/42 check đạt; tiêu chí 11 chỉ ⚠️ ở phần runtime vì Windows không gửi được SIGTERM (phần `docker stop` của tiêu chí 11 vẫn ✅).
+Chạy bản đầy đủ (có Docker) trong **WSL2 Ubuntu**, Python 3.12.16, `os.name = posix`, từ thư mục `06-lab-complete/`:
 
 ```text
+$ python -c "import os; print(os.name)"
+posix
+$ python check_production_ready.py
+
+================================================================
+  Production Readiness Check — Day 14 Lab
+================================================================
+
+✅ 1. Dockerfile (multi-stage, < 500 MB)
+     ✅ Dockerfile tồn tại
+     ✅ requirements.txt tồn tại
+     ✅ Multi-stage build (≥ 2 lệnh FROM)
+     ✅ Base image gọn (slim / alpine / distroless) — stage cuối dùng python:3.11-slim
+     ✅ Chạy bằng user non-root
+     ✅ Có HEALTHCHECK
+     ✅ Docker: build image thành công — 22s
+     ✅ Docker: image < 500 MB — 273 MB
+     ✅ Docker: container chạy được, GET /health → 200
+
+✅ 2. docker-compose.yml (agent + redis)
+     ✅ docker-compose.yml tồn tại
+     ✅ Có service agent (build từ Dockerfile) + redis — services: agent, redis — đọc bằng docker compose config
+     ✅ Service agent kết nối redis (REDIS_URL + depends_on)
+
+✅ 3. .dockerignore
+     ✅ .dockerignore tồn tại và có nội dung
+     ✅ .dockerignore loại trừ .env (secrets)
+     ✅ .dockerignore loại trừ __pycache__, venv
+
+✅ 4. Health check endpoint (GET /health)
+     ✅ Code có route /health
+     ✅ Khi chạy: GET /health → 200 — uvicorn --workers 2
+
+✅ 5. Readiness endpoint (GET /ready)
+     ✅ Code có route /ready
+     ✅ Khi chạy: GET /ready → 200
+     ✅ Khi chạy: Redis mất kết nối → /ready 503 (còn /health vẫn 200)
+
+✅ 6. API Key authentication
+     ✅ Code đọc header X-API-Key
+     ✅ Khi chạy: thiếu / sai API key → 401
+     ✅ Khi chạy: API key đúng → 200
+
+✅ 7. Rate limiting
+     ✅ Code trả HTTP 429 khi vượt giới hạn
+     ✅ Khi chạy: vượt giới hạn → 429 — 429 sau 5 request thành công (RATE_LIMIT_PER_MINUTE=5)
+     ✅ Khi chạy: state nằm trong Redis — restart agent vẫn bị 429
+
+✅ 8. Cost guard
+     ✅ Code trả HTTP 402 khi hết budget
+     ✅ Khi chạy: hết budget → 402 — 402 ở request thứ 1
+
+✅ 9. Config từ environment variables
+     ✅ app/config.py đọc biến môi trường
+     ✅ .env.example liệt kê đủ biến cấu hình
+     ✅ .env nằm trong .gitignore
+     ✅ Không hard-code secret trong code
+     ✅ Khi chạy: agent dùng AGENT_API_KEY và RATE_LIMIT_PER_MINUTE từ env
+
+✅ 10. Structured logging
+     ✅ Code ghi log dạng JSON
+     ✅ Khi chạy: mọi dòng log của app là JSON hợp lệ — 17 dòng JSON
+
+✅ 11. Graceful shutdown
+     ✅ Code xử lý SIGTERM / lifespan shutdown
+     ✅ Khi chạy: SIGTERM lúc đang có request → request vẫn 200, process tự thoát — exit code 0
+     ✅ Docker: `docker stop` tắt êm (exit code 0, < 10s) — exit code 0, 1.1s
+
+✅ 12. Public URL ready (Railway / Render config)
+     ✅ Có railway.toml hoặc render.yaml (không chỉ toàn comment)
+     ✅ railway.toml: builder + healthcheckPath = "/health"
+     ✅ render.yaml: web service + healthCheckPath /health
+     ✅ render.yaml: secret không ghi thẳng giá trị (generateValue / sync: false)
+     ✅ App lắng nghe theo biến PORT do platform cấp
+
 ================================================================
   📋 Checklist Deliverable
      ✅ Dockerfile (multi-stage, < 500 MB)
@@ -668,39 +741,15 @@ Mất một instance giữa chừng: **8/8 request vẫn 200** và history đủ
      ✅ Cost guard
      ✅ Config từ environment variables
      ✅ Structured logging
-     ⚠️  Graceful shutdown
+     ✅ Graceful shutdown
      ✅ Public URL ready (Railway / Render config)
 ----------------------------------------------------------------
-  Result: 11/12 tiêu chí đạt · 42/42 checks passed
-  ⚠️  Chưa kiểm tra được: Graceful shutdown
+  Result: 12/12 tiêu chí đạt · 43/43 checks passed
+  🎉 PASS 12/12 — PRODUCTION READY! Deploy nào!
 ================================================================
 ```
 
-Một số dòng chi tiết của lần chạy đó:
-
-```text
-✅ Docker: build image thành công — 22s
-✅ Docker: image < 500 MB — 273 MB
-✅ Docker: container chạy được, GET /health → 200
-✅ Khi chạy: Redis mất kết nối → /ready 503 (còn /health vẫn 200)
-✅ Khi chạy: thiếu / sai API key → 401
-✅ Khi chạy: vượt giới hạn → 429 — 429 sau 5 request thành công (RATE_LIMIT_PER_MINUTE=5)
-✅ Khi chạy: state nằm trong Redis — restart agent vẫn bị 429
-✅ Khi chạy: hết budget → 402 — 402 ở request thứ 1
-✅ Khi chạy: mọi dòng log của app là JSON hợp lệ — 17 dòng JSON
-⚠️ Khi chạy: SIGTERM lúc đang có request → ... — Windows không gửi được SIGTERM (phần Docker sẽ kiểm tra)
-✅ Docker: `docker stop` tắt êm (exit code 0, < 10s) — exit code 0, 0.7s
-```
-
-**Tự kiểm phần còn thiếu trên Linux:** chạy cùng script trong container `python:3.11-slim` (`--skip-docker`, Redis riêng) để test SIGTERM thật:
-
-```text
-⚠️  11. Graceful shutdown
-     ✅ Code xử lý SIGTERM / lifespan shutdown
-     ✅ Khi chạy: SIGTERM lúc đang có request → request vẫn 200, process tự thoát — exit code 0
-```
-
-Như vậy cả 12 tiêu chí đều đã đạt qua hai lần chạy; còn thiếu một lần chạy đầy đủ trong WSL để có output `PASS 12/12` liền một khối.
+Ghi chú: trước đó chạy bằng Python Windows được 11/12 (42/42 check), vì tiêu chí 11 bị ⚠️ "Windows không gửi được SIGTERM". Chạy trong WSL thì có thêm check SIGTERM ở runtime, nên đủ 43/43.
 
 ### Thiết kế
 
@@ -763,4 +812,5 @@ Lưu ý: khi Redis chết, `/ready` và `/ask` mất ~4s mới trả 503 (tra DN
 | 3 | (Claude Code) Build/chạy image develop và production, chạy stack Compose, trả lời Part 2 | Lệnh build/run, số đo `docker images`, sơ đồ kiến trúc, giải thích multi-stage | Số MB là output `docker images`/`docker image inspect` trên máy mình; tự kiểm non-root (`whoami`), gcc có/không trong image, DNS nội bộ giữa các service |
 | 4 | (Claude Code) Chạy Part 4 (API key, JWT, rate limit), viết cost guard Redis cho Exercise 4.4 | Output curl 401/403/200/429 (đã che token), phân tích thuật toán, bản cost guard dùng Lua script | Chạy thật 2 server và vòng lặp 20 request; test cost guard với container Redis thật (4 kịch bản: vượt budget, vừa đủ, tách user, TTL); tự đọc lại vì sao bản mẫu GET + INCRBYFLOAT bị race |
 | 5 | (Claude Code) Chạy Part 5: probe, test SIGTERM trong container, stack 3 instance, `test_stateless.py`, kịch bản tắt 1 instance | Script gửi request + `docker kill --signal TERM`, script hội thoại có `docker stop`, phân tích log | Lặp test SIGTERM 3 lần và thử thêm 20 request đồng thời (phát hiện `time.sleep` chặn event loop); tự đối chiếu `X-Served-By` với IP container và số dòng log mỗi agent |
-| 6 | (Claude Code) Viết code Part 6 (`app/*.py`, Dockerfile, compose, `.dockerignore`, `.env.example`, `railway.toml`, `render.yaml`) theo các tiêu chí của `check_production_ready.py` | Code hoàn chỉnh, giải thích thiết kế từng tiêu chí | Chạy script chấm bản đầy đủ trên Windows (11/12, 42/42 check) và trong container Linux để test SIGTERM thật; test tay stack compose: 401/422/405/429, tắt Redis xem `/health` 200, `/ready` 503, `/ask` 503 không lộ stack trace; không sửa script chấm. **Cần tự đọc lại và giải thích được từng file trong `app/`** |
+| 6 | (Claude Code) Viết code Part 6 (`app/*.py`, Dockerfile, compose, `.dockerignore`, `.env.example`, `railway.toml`, `render.yaml`) theo các tiêu chí của `check_production_ready.py` | Code hoàn chỉnh, giải thích thiết kế từng tiêu chí | Chạy script chấm bản đầy đủ: Windows 11/12 (thiếu SIGTERM), WSL2 Ubuntu **PASS 12/12 (43/43)**; test tay stack compose: 401/422/405/429, tắt Redis xem `/health` 200, `/ready` 503, `/ask` 503 không lộ stack trace; không sửa script chấm. **Cần tự đọc lại và giải thích được từng file trong `app/`** |
+| 7 | (Claude Code) Cài WSL2 Ubuntu (`wsl --install -d Ubuntu`), Python 3.12 qua `uv`, bật Docker WSL integration, chạy `check_production_ready.py` bản đầy đủ trong WSL | Output `PASS 12/12 · 43/43 checks` | Kiểm `os.name` = `posix` và `docker run hello-world` trong Ubuntu trước khi chạy; output dán nguyên văn từ lần chạy đó |
