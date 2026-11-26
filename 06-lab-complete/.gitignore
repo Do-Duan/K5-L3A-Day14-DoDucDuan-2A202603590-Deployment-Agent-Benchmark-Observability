@@ -1,0 +1,9 @@
+# Secrets — không bao giờ commit (chỉ commit .env.example)
+.env
+.env.*
+!.env.example
+
+__pycache__/
+*.py[cod]
+venv/
+.venv/
